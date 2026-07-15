@@ -27,6 +27,7 @@ class Block:
     char_start: int | None = None
     char_end: int | None = None
     text_sha256: str | None = None
+    markdown: str | None = None
 
     def to_dict(self, chapter_id: str) -> dict[str, Any]:
         data = asdict(self)
@@ -60,4 +61,4 @@ class Book:
     language: str | None = None
     chapters: list[Chapter] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
-
+    assets: dict[str, bytes] = field(default_factory=dict)

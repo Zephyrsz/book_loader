@@ -4,7 +4,7 @@ import posixpath
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import unquote, urldefrag
+from urllib.parse import unquote, urldefrag, urlsplit
 from xml.etree import ElementTree as ET
 
 from bs4 import BeautifulSoup
@@ -21,6 +21,19 @@ def _local_name(tag: str) -> str:
 def _resolve(base_file: str, href: str) -> str:
     path, _ = urldefrag(href)
     return posixpath.normpath(posixpath.join(posixpath.dirname(base_file), unquote(path)))
+
+
+def _safe_zip_path(base_file: str, href: str) -> str | None:
+    parsed = urlsplit(href)
+    if parsed.scheme or parsed.netloc:
+        return None
+    path = unquote(parsed.path)
+    if not path or posixpath.isabs(path):
+        return None
+    resolved = posixpath.normpath(posixpath.join(posixpath.dirname(base_file), path))
+    if resolved in {"", ".", ".."} or resolved.startswith("../"):
+        return None
+    return resolved
 
 
 def _fragment(href: str) -> str | None:
@@ -164,16 +177,31 @@ def load_epub(path: Path) -> Book:
         spine = next((x for x in opf_root.iter() if _local_name(x.tag) == "spine"), None)
         idrefs = [
             node.get("idref", "")
-            for node in spine or []
+            for node in (spine if spine is not None else [])
             if _local_name(node.tag) == "itemref" and node.get("idref")
         ]
         toc = _read_toc(zf, manifest, opf_path)
+        toc_targets = {entry.href for entry in toc}
+        assets: dict[str, bytes] = {}
+        for item in manifest.values():
+            if not item.get("media_type", "").startswith("image/"):
+                continue
+            asset_path = _safe_zip_path(opf_path, item["href"])
+            if asset_path is None:
+                continue
+            try:
+                assets[asset_path] = zf.read(asset_path)
+            except KeyError:
+                continue
+
         chapters: list[Chapter] = []
         for idref in idrefs:
             item = manifest.get(idref)
             if not item or "html" not in item["media_type"]:
                 continue
             href = _resolve(opf_path, item["href"])
+            if toc and href not in toc_targets:
+                continue
             blocks = html_blocks(zf.read(href), href)
             if blocks:
                 chapters.extend(_split_spine_item(blocks, href, toc))
@@ -187,4 +215,5 @@ def load_epub(path: Path) -> Book:
         language=metadata.get("language", [None])[0],
         chapters=chapters,
         metadata={"opf_path": opf_path, "toc_entries": len(toc)},
+        assets=assets,
     )

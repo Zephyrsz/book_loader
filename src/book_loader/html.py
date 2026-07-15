@@ -1,23 +1,116 @@
 from __future__ import annotations
 
+import posixpath
 import re
 from pathlib import Path
-from typing import Iterable
+from urllib.parse import unquote, urlsplit
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, NavigableString, Tag
 
 from .models import Block, Book, Chapter, SourceLocator
 from .text import normalize_text
 
 
-BLOCK_TAGS = {"h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "blockquote", "pre"}
+BLOCK_TAGS = {"h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "blockquote", "pre", "img"}
 
 
-def _element_text(element: Tag) -> str:
-    for br in element.find_all("br"):
-        br.replace_with("\n")
-    lines = [normalize_text(line) for line in element.get_text("", strip=False).splitlines()]
-    return "\n".join(line for line in lines if line)
+def _normalize_rendered(value: str, *, preserve_hard_breaks: bool = False) -> str:
+    lines: list[str] = []
+    for raw_line in value.split("\n"):
+        hard_break = preserve_hard_breaks and raw_line.endswith("  ")
+        line = normalize_text(raw_line)
+        lines.append(f"{line}  " if line and hard_break else line)
+    while lines and not lines[0]:
+        lines.pop(0)
+    while lines and not lines[-1]:
+        lines.pop()
+    normalized: list[str] = []
+    for line in lines:
+        if line or not normalized or normalized[-1]:
+            normalized.append(line)
+    return "\n".join(normalized)
+
+
+def _image_target(src: str, source: str) -> str:
+    parsed = urlsplit(src)
+    if parsed.scheme or parsed.netloc:
+        return src
+    path = unquote(parsed.path)
+    if not path or posixpath.isabs(path):
+        return path
+    resolved = posixpath.normpath(posixpath.join(posixpath.dirname(source), path))
+    if resolved == ".." or resolved.startswith("../"):
+        return path
+    return f"book-asset:{resolved}"
+
+
+def _render_node(node: object, source: str, *, markdown: bool) -> str:
+    if isinstance(node, NavigableString):
+        return re.sub(r"\s+", " ", str(node))
+    if not isinstance(node, Tag):
+        return ""
+
+    tag = node.name.lower()
+    if tag == "br":
+        return "  \n" if markdown else "\n"
+    if tag == "img":
+        alt = normalize_text(node.get("alt", ""))
+        if not markdown:
+            return alt
+        src = normalize_text(node.get("src", ""))
+        if not src:
+            return alt
+        return f"![{alt}]({_image_target(src, source)})"
+
+    rendered = "".join(_render_node(child, source, markdown=markdown) for child in node.children)
+    if not markdown:
+        return rendered
+
+    inner = _normalize_rendered(rendered, preserve_hard_breaks=True)
+    if not inner:
+        return ""
+    if tag in {"strong", "b"}:
+        return f"**{inner}**"
+    if tag in {"em", "i"}:
+        return f"*{inner}*"
+    if tag == "a":
+        href = normalize_text(node.get("href", ""))
+        return f"[{inner}]({href})" if href else inner
+    if tag == "code" and node.parent and node.parent.name != "pre":
+        delimiter = "``" if "`" in inner else "`"
+        return f"{delimiter}{inner}{delimiter}"
+    return rendered
+
+
+def _element_text(element: Tag, source: str) -> str:
+    if element.name.lower() == "pre":
+        code = element.get_text("", strip=False).replace("\r\n", "\n").replace("\r", "\n")
+        return _normalize_rendered(code)
+    return _normalize_rendered(_render_node(element, source, markdown=False))
+
+
+def _element_markdown(element: Tag, source: str) -> str:
+    tag = element.name.lower()
+    if tag == "pre":
+        code = element.get_text("", strip=False).replace("\r\n", "\n").replace("\r", "\n").strip("\n")
+        return f"```\n{code}\n```" if code else ""
+    if tag == "img":
+        return _render_node(element, source, markdown=True)
+
+    content = _normalize_rendered(
+        "".join(_render_node(child, source, markdown=True) for child in element.children),
+        preserve_hard_breaks=True,
+    )
+    if not content:
+        return ""
+    if tag.startswith("h"):
+        return f"{'#' * int(tag[1])} {content}"
+    if tag == "li":
+        marker = "1." if element.parent and element.parent.name == "ol" else "-"
+        return f"{marker} {content}"
+    if tag == "blockquote":
+        return "\n".join(f"> {line}" if line else ">" for line in content.splitlines())
+    return content
 
 
 def html_blocks(content: bytes | str, source: str) -> list[Block]:
@@ -28,9 +121,10 @@ def html_blocks(content: bytes | str, source: str) -> list[Block]:
     for element in root.find_all(BLOCK_TAGS):
         if any(parent.name in BLOCK_TAGS for parent in element.parents if isinstance(parent, Tag)):
             continue
-        text = _element_text(element)
+        text = _element_text(element, source)
         if not text:
             continue
+        markdown = _element_markdown(element, source)
         element_index += 1
         tag = element.name.lower()
         if tag.startswith("h"):
@@ -60,6 +154,7 @@ def html_blocks(content: bytes | str, source: str) -> list[Block]:
                 kind=kind,
                 text=text,
                 level=level,
+                markdown=markdown or None,
                 source_locator=SourceLocator(
                     "html_element",
                     {
