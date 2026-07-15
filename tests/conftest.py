@@ -27,6 +27,7 @@ def epub2_factory(tmp_path: Path) -> Callable[..., SyntheticEpub]:
         name: str = "synthetic.epub",
         extra_manifest: str = "",
         empty_toc: bool = False,
+        toc_entries: tuple[tuple[str, str], ...] | None = None,
     ) -> SyntheticEpub:
         path = tmp_path / name
         container_xml = """<?xml version="1.0" encoding="UTF-8"?>
@@ -59,16 +60,18 @@ def epub2_factory(tmp_path: Path) -> Callable[..., SyntheticEpub]:
   </spine>
 </package>
 """
-        nav_points = "" if empty_toc else """
-    <navPoint id="chapter-one" playOrder="1">
-      <navLabel><text>NCX Chapter One</text></navLabel>
-      <content src="text/chapter-one.xhtml"/>
-    </navPoint>
-    <navPoint id="chapter-two" playOrder="2">
-      <navLabel><text>NCX Chapter Two</text></navLabel>
-      <content src="text/chapter-two.xhtml"/>
-    </navPoint>
-"""
+        default_toc_entries = (
+            ("NCX Chapter One", "text/chapter-one.xhtml"),
+            ("NCX Chapter Two", "text/chapter-two.xhtml"),
+        )
+        selected_toc_entries = () if empty_toc else (toc_entries or default_toc_entries)
+        nav_points = "\n".join(
+            f"""    <navPoint id="entry-{index}" playOrder="{index}">
+      <navLabel><text>{title}</text></navLabel>
+      <content src="{href}"/>
+    </navPoint>"""
+            for index, (title, href) in enumerate(selected_toc_entries, start=1)
+        )
         toc_ncx = f"""<?xml version="1.0" encoding="UTF-8"?>
 <ncx version="2005-1" xmlns="http://www.daisy.org/z3986/2005/ncx/">
   <head><meta name="dtb:uid" content="urn:uuid:synthetic-book"/></head>

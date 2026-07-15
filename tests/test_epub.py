@@ -82,3 +82,35 @@ def test_epub_falls_back_to_nonempty_spine_items_without_usable_toc(epub2_factor
         "text/chapter-one.xhtml",
         "text/chapter-two.xhtml",
     ]
+
+
+def test_epub_falls_back_when_toc_targets_no_html_spine_items(epub2_factory) -> None:
+    epub = epub2_factory(
+        name="out-of-spine-toc.epub",
+        toc_entries=(("Missing Chapter", "text/missing.xhtml"),),
+    )
+
+    book = load_epub(epub.path)
+
+    assert [chapter.source_locator.data["href"] for chapter in book.chapters] == [
+        "text/title.xhtml",
+        "text/chapter-one.xhtml",
+        "text/chapter-two.xhtml",
+    ]
+
+
+def test_epub_filters_to_valid_spine_targets_when_toc_is_partly_usable(epub2_factory) -> None:
+    epub = epub2_factory(
+        name="partly-usable-toc.epub",
+        toc_entries=(
+            ("NCX Chapter One", "text/chapter-one.xhtml"),
+            ("Missing Chapter", "text/missing.xhtml"),
+        ),
+    )
+
+    book = load_epub(epub.path)
+
+    assert [chapter.title for chapter in book.chapters] == ["NCX Chapter One"]
+    assert [chapter.source_locator.data["href"] for chapter in book.chapters] == [
+        "text/chapter-one.xhtml"
+    ]

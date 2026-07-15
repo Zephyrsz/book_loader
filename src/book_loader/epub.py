@@ -182,6 +182,12 @@ def load_epub(path: Path) -> Book:
         ]
         toc = _read_toc(zf, manifest, opf_path)
         toc_targets = {entry.href for entry in toc}
+        spine_html_hrefs = {
+            _resolve(opf_path, item["href"])
+            for idref in idrefs
+            if (item := manifest.get(idref)) and "html" in item["media_type"]
+        }
+        usable_toc_targets = toc_targets & spine_html_hrefs
         assets: dict[str, bytes] = {}
         for item in manifest.values():
             if not item.get("media_type", "").startswith("image/"):
@@ -200,7 +206,7 @@ def load_epub(path: Path) -> Book:
             if not item or "html" not in item["media_type"]:
                 continue
             href = _resolve(opf_path, item["href"])
-            if toc and href not in toc_targets:
+            if usable_toc_targets and href not in usable_toc_targets:
                 continue
             blocks = html_blocks(zf.read(href), href)
             if blocks:
