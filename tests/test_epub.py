@@ -6,6 +6,7 @@ import pytest
 
 from book_loader import load_book
 from book_loader.epub import load_epub
+from book_loader.html import html_blocks
 
 
 @pytest.mark.parametrize("loader", [load_book, load_epub])
@@ -49,6 +50,21 @@ def test_epub_blocks_preserve_markdown_and_indexing_text(synthetic_epub) -> None
     assert inline_code.markdown == "Use `print()` carefully."
     assert code.text == "first line\nsecond line"
     assert code.markdown == "```\nfirst line\nsecond line\n```"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '<img src="../images/pixel.gif"/>',
+        '<p><img src="../images/pixel.gif" alt=""/></p>',
+    ],
+)
+def test_html_blocks_retain_images_without_alt_text(body: str) -> None:
+    blocks = html_blocks(f"<html><body>{body}</body></html>", "text/chapter.xhtml")
+
+    assert len(blocks) == 1
+    assert blocks[0].text == ""
+    assert blocks[0].markdown == "![](book-asset:images/pixel.gif)"
 
 
 def test_epub_loads_image_assets_by_normalized_safe_path(synthetic_epub) -> None:

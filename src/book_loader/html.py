@@ -122,9 +122,9 @@ def html_blocks(content: bytes | str, source: str) -> list[Block]:
         if any(parent.name in BLOCK_TAGS for parent in element.parents if isinstance(parent, Tag)):
             continue
         text = _element_text(element, source)
-        if not text:
-            continue
         markdown = _element_markdown(element, source)
+        if not text and not markdown:
+            continue
         element_index += 1
         tag = element.name.lower()
         if tag.startswith("h"):
