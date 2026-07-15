@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "novel-book-loader"
+version = "0.1.0"
+description = "Convert ebooks into chapter-based Markdown with stable text locators."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "beautifulsoup4>=4.13,<5",
+  "charset-normalizer>=3.4,<4",
+  "lxml>=5.3,<7",
+  "pypdf>=5,<7",
+]
+
+[project.scripts]
+book-loader = "book_loader.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
