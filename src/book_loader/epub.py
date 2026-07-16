@@ -9,7 +9,7 @@ from xml.etree import ElementTree as ET
 
 from bs4 import BeautifulSoup
 
-from .html import html_blocks
+from .html import html_blocks, html_visible_text
 from .models import Block, Book, Chapter, SourceLocator
 from .text import normalize_text
 
@@ -149,7 +149,7 @@ def _split_spine_item(
     return chapters
 
 
-def load_epub(path: Path) -> Book:
+def load_epub(path: Path, *, navigation_only: bool = True) -> Book:
     with zipfile.ZipFile(path) as zf:
         container = ET.fromstring(zf.read("META-INF/container.xml"))
         rootfile = next((node for node in container.iter() if _local_name(node.tag) == "rootfile"), None)
@@ -187,7 +187,7 @@ def load_epub(path: Path) -> Book:
             for idref in idrefs
             if (item := manifest.get(idref)) and "html" in item["media_type"]
         }
-        usable_toc_targets = toc_targets & spine_html_hrefs
+        usable_toc_targets = toc_targets & spine_html_hrefs if navigation_only else set()
         assets: dict[str, bytes] = {}
         for item in manifest.values():
             if not item.get("media_type", "").startswith("image/"):
@@ -208,7 +208,18 @@ def load_epub(path: Path) -> Book:
             href = _resolve(opf_path, item["href"])
             if usable_toc_targets and href not in usable_toc_targets:
                 continue
-            blocks = html_blocks(zf.read(href), href)
+            content = zf.read(href)
+            blocks = html_blocks(content, href, include_images=navigation_only)
+            if not blocks and not navigation_only:
+                visible_text = html_visible_text(content)
+                if visible_text:
+                    blocks = [
+                        Block(
+                            kind="paragraph",
+                            text=visible_text,
+                            source_locator=SourceLocator("html_document", {"source": href}),
+                        )
+                    ]
             if blocks:
                 chapters.extend(_split_spine_item(blocks, href, toc))
 

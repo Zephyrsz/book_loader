@@ -42,7 +42,25 @@ def load_book(path: str | Path) -> Book:
     return book
 
 
-def write_book(book: Book, output: str | Path, force: bool = False):
-    from .exporters import write_markdown_book
+def write_book(book: Book, output: str | Path, force: bool = False) -> Path:
+    from .exporters import write_single_markdown
 
-    return write_markdown_book(book, output, force=force)
+    return write_single_markdown(book, output, force=force)
+
+
+def convert_epub_to_markdown(
+    source: str | Path,
+    output: str | Path,
+    *,
+    force: bool = False,
+) -> Path:
+    source_path = Path(source)
+    if not source_path.exists():
+        raise FileNotFoundError(source_path)
+    if not source_path.is_file():
+        raise ValueError(f"Book path is not a file: {source_path}")
+    if source_path.suffix.lower() != ".epub":
+        raise ValueError(f"Expected an EPUB file: {source_path}")
+
+    book = load_epub(source_path, navigation_only=False)
+    return write_book(book, output, force=force)

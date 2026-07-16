@@ -28,6 +28,7 @@ def epub2_factory(tmp_path: Path) -> Callable[..., SyntheticEpub]:
         extra_manifest: str = "",
         empty_toc: bool = False,
         toc_entries: tuple[tuple[str, str], ...] | None = None,
+        title_body: str | None = None,
     ) -> SyntheticEpub:
         path = tmp_path / name
         container_xml = """<?xml version="1.0" encoding="UTF-8"?>
@@ -81,10 +82,13 @@ def epub2_factory(tmp_path: Path) -> Callable[..., SyntheticEpub]:
   </navMap>
 </ncx>
 """
-        title_xhtml = """<?xml version="1.0" encoding="UTF-8"?>
+        selected_title_body = title_body or (
+            "<h1>Contents</h1><p>This unlisted spine page must not be exported.</p>"
+        )
+        title_xhtml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml">
   <head><title>Navigation</title></head>
-  <body><h1>Contents</h1><p>This unlisted spine page must not be exported.</p></body>
+  <body>{selected_title_body}</body>
 </html>
 """
         chapter_one_xhtml = """<?xml version="1.0" encoding="UTF-8"?>

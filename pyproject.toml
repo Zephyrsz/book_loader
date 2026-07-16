@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "novel-book-loader"
 version = "0.1.0"
-description = "Convert ebooks into chapter-based Markdown with stable text locators."
+description = "Extract EPUB text into a single Markdown file."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -20,4 +20,3 @@ book-loader = "book_loader.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-

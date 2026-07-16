@@ -1,3 +1,5 @@
+> 当前实现采用简化输出：按 EPUB spine 顺序提取全部可见文本，并写入单个 Markdown 文件。实际安装和命令请以项目根目录 `README.md` 为准；下文保留为早期完整方案说明。
+
 建议将以下内容保存为：
 
 [`PROJECT_GUIDE.md`](/Users/rgwei/pj/pj_novel/book_loader/PROJECT_GUIDE.md)

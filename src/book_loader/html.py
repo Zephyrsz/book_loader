@@ -14,6 +14,22 @@ from .text import normalize_text
 BLOCK_TAGS = {"h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "blockquote", "pre", "img"}
 
 
+def _html_soup(content: bytes | str) -> BeautifulSoup:
+    prefix = content.lstrip()[:100]
+    xml_declaration = b"<?xml" if isinstance(prefix, bytes) else "<?xml"
+    parser = "xml" if prefix.startswith(xml_declaration) else "lxml"
+    return BeautifulSoup(content, parser)
+
+
+def html_visible_text(content: bytes | str) -> str:
+    soup = _html_soup(content)
+    root = soup.body or soup
+    for element in root.find_all(["script", "style", "noscript"]):
+        element.decompose()
+    lines = [normalize_text(value) for value in root.stripped_strings]
+    return "\n".join(line for line in lines if line)
+
+
 def _normalize_rendered(value: str, *, preserve_hard_breaks: bool = False) -> str:
     lines: list[str] = []
     for raw_line in value.split("\n"):
@@ -113,9 +129,17 @@ def _element_markdown(element: Tag, source: str) -> str:
     return content
 
 
-def html_blocks(content: bytes | str, source: str) -> list[Block]:
-    soup = BeautifulSoup(content, "lxml")
+def html_blocks(
+    content: bytes | str,
+    source: str,
+    *,
+    include_images: bool = True,
+) -> list[Block]:
+    soup = _html_soup(content)
     root = soup.body or soup
+    if not include_images:
+        for image in root.find_all("img"):
+            image.decompose()
     blocks: list[Block] = []
     element_index = 0
     for element in root.find_all(BLOCK_TAGS):
