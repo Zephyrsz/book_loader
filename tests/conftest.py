@@ -27,6 +27,7 @@ def epub2_factory(tmp_path: Path) -> Callable[..., SyntheticEpub]:
         name: str = "synthetic.epub",
         extra_manifest: str = "",
         empty_toc: bool = False,
+        malformed_toc: bool = False,
         toc_entries: tuple[tuple[str, str], ...] | None = None,
         title_body: str | None = None,
     ) -> SyntheticEpub:
@@ -82,6 +83,8 @@ def epub2_factory(tmp_path: Path) -> Callable[..., SyntheticEpub]:
   </navMap>
 </ncx>
 """
+        if malformed_toc:
+            toc_ncx = "<ncx><broken>"
         selected_title_body = title_body or (
             "<h1>Contents</h1><p>This unlisted spine page must not be exported.</p>"
         )

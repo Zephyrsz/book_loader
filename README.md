@@ -25,3 +25,9 @@ python -m book_loader "/path/to/book.epub" \
 ```
 
 The simplified exporter preserves text in EPUB spine order. It does not export images, per-chapter files, JSON indexes, or CSS/HTML markup.
+
+## Test
+
+```bash
+PYTHONPATH=src python -m pytest
+```

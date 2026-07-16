@@ -12,6 +12,38 @@ from .text import normalize_text
 
 
 BLOCK_TAGS = {"h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "blockquote", "pre", "img"}
+VISIBLE_BLOCK_TAGS = {
+    "address",
+    "article",
+    "aside",
+    "blockquote",
+    "dd",
+    "div",
+    "dl",
+    "dt",
+    "figcaption",
+    "figure",
+    "footer",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "header",
+    "li",
+    "main",
+    "nav",
+    "ol",
+    "p",
+    "pre",
+    "section",
+    "table",
+    "td",
+    "th",
+    "tr",
+    "ul",
+}
 
 
 def _html_soup(content: bytes | str) -> BeautifulSoup:
@@ -24,10 +56,35 @@ def _html_soup(content: bytes | str) -> BeautifulSoup:
 def html_visible_text(content: bytes | str) -> str:
     soup = _html_soup(content)
     root = soup.body or soup
-    for element in root.find_all(["script", "style", "noscript"]):
+    for element in root.find_all(["img", "script", "style", "noscript"]):
         element.decompose()
-    lines = [normalize_text(value) for value in root.stripped_strings]
-    return "\n".join(line for line in lines if line)
+
+    def render(node: object) -> str:
+        if isinstance(node, NavigableString):
+            return re.sub(r"\s+", " ", str(node))
+        if not isinstance(node, Tag):
+            return ""
+        tag = node.name.lower()
+        if tag == "br":
+            return "\n"
+        if tag == "pre":
+            inner = node.get_text("", strip=False).replace("\r\n", "\n").replace("\r", "\n")
+        else:
+            inner = "".join(render(child) for child in node.children)
+        if tag in VISIBLE_BLOCK_TAGS:
+            return f"\n\n{inner}\n\n"
+        return inner
+
+    lines: list[str] = []
+    for raw_line in render(root).split("\n"):
+        line = normalize_text(raw_line)
+        if line:
+            lines.append(line)
+        elif lines and lines[-1]:
+            lines.append("")
+    while lines and not lines[-1]:
+        lines.pop()
+    return "\n".join(lines)
 
 
 def _normalize_rendered(value: str, *, preserve_hard_breaks: bool = False) -> str:

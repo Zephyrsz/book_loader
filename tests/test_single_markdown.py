@@ -7,6 +7,7 @@ import pytest
 from bs4 import XMLParsedAsHTMLWarning
 
 from book_loader.cli import main
+from book_loader.epub import load_epub
 from book_loader.pipeline import convert_epub_to_markdown
 
 
@@ -47,11 +48,40 @@ def test_convert_epub_requires_force_to_replace_output(synthetic_epub, tmp_path)
     assert output.read_text(encoding="utf-8").startswith("# Synthetic EPUB")
 
 
-def test_convert_epub_falls_back_to_visible_text_for_non_block_html(epub2_factory, tmp_path) -> None:
+def test_convert_epub_does_not_replace_broken_symlink_without_force(
+    synthetic_epub,
+    tmp_path,
+) -> None:
+    output = tmp_path / "book.md"
+    output.symlink_to(tmp_path / "missing-target.md")
+
+    with pytest.raises(FileExistsError, match="already exists"):
+        convert_epub_to_markdown(synthetic_epub.path, output)
+
+    assert output.is_symlink()
+
+
+def test_all_text_mode_does_not_load_image_assets(synthetic_epub) -> None:
+    book = load_epub(synthetic_epub.path, navigation_only=False)
+
+    assert book.assets == {}
+
+
+def test_all_text_mode_does_not_require_valid_navigation(epub2_factory) -> None:
+    epub = epub2_factory(name="malformed-toc.epub", malformed_toc=True)
+
+    book = load_epub(epub.path, navigation_only=False)
+
+    text = "\n".join(chapter.plain_text for chapter in book.chapters)
+    assert "Document Heading One" in text
+
+
+def test_convert_epub_extracts_all_visible_text_from_mixed_html(epub2_factory, tmp_path) -> None:
     epub = epub2_factory(
         title_body=(
-            '<div class="toc-title">Visible Contents</div>'
-            '<div class="toc-entry"><a href="chapter-one.xhtml">Visible Chapter Link</a></div>'
+            '<div class="toc-title">Visible Before</div>'
+            '<p>Visible Middle</p>'
+            '<a href="chapter-one.xhtml">Visible After</a>'
         )
     )
     output = tmp_path / "book.md"
@@ -59,9 +89,39 @@ def test_convert_epub_falls_back_to_visible_text_for_non_block_html(epub2_factor
     convert_epub_to_markdown(epub.path, output)
 
     content = output.read_text(encoding="utf-8")
-    assert "Visible Contents" in content
-    assert "Visible Chapter Link" in content
+    assert "Visible Before" in content
+    assert "Visible Middle" in content
+    assert "Visible After" in content
+    assert content.index("Visible Before") < content.index("Visible Middle")
+    assert content.index("Visible Middle") < content.index("Visible After")
     assert "Navigation" not in content
+
+
+def test_convert_epub_escapes_markdown_block_markers_in_body(epub2_factory, tmp_path) -> None:
+    epub = epub2_factory(
+        title_body=(
+            "<div># Body Heading</div>"
+            "<div>- List-looking text</div>"
+            "<div>&gt; Quote-looking text</div>"
+            "<div>1. Ordered-looking text</div>"
+            "<div>``` Fence-looking text</div>"
+            "<div>&lt;aside&gt;HTML-looking text&lt;/aside&gt;</div>"
+        )
+    )
+    output = tmp_path / "book.md"
+
+    convert_epub_to_markdown(epub.path, output)
+
+    content = output.read_text(encoding="utf-8")
+    assert [line for line in content.splitlines() if line.startswith("# ")] == [
+        "# Synthetic EPUB"
+    ]
+    assert "\\# Body Heading" in content
+    assert "\\- List-looking text" in content
+    assert "\\> Quote-looking text" in content
+    assert "1\\. Ordered-looking text" in content
+    assert "\\``` Fence-looking text" in content
+    assert "\\<aside>HTML-looking text</aside>" in content
 
 
 def test_cli_converts_epub_to_single_markdown(synthetic_epub, tmp_path, capsys) -> None:

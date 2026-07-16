@@ -180,7 +180,7 @@ def load_epub(path: Path, *, navigation_only: bool = True) -> Book:
             for node in (spine if spine is not None else [])
             if _local_name(node.tag) == "itemref" and node.get("idref")
         ]
-        toc = _read_toc(zf, manifest, opf_path)
+        toc = _read_toc(zf, manifest, opf_path) if navigation_only else []
         toc_targets = {entry.href for entry in toc}
         spine_html_hrefs = {
             _resolve(opf_path, item["href"])
@@ -189,16 +189,17 @@ def load_epub(path: Path, *, navigation_only: bool = True) -> Book:
         }
         usable_toc_targets = toc_targets & spine_html_hrefs if navigation_only else set()
         assets: dict[str, bytes] = {}
-        for item in manifest.values():
-            if not item.get("media_type", "").startswith("image/"):
-                continue
-            asset_path = _safe_zip_path(opf_path, item["href"])
-            if asset_path is None:
-                continue
-            try:
-                assets[asset_path] = zf.read(asset_path)
-            except KeyError:
-                continue
+        if navigation_only:
+            for item in manifest.values():
+                if not item.get("media_type", "").startswith("image/"):
+                    continue
+                asset_path = _safe_zip_path(opf_path, item["href"])
+                if asset_path is None:
+                    continue
+                try:
+                    assets[asset_path] = zf.read(asset_path)
+                except KeyError:
+                    continue
 
         chapters: list[Chapter] = []
         for idref in idrefs:
@@ -209,17 +210,21 @@ def load_epub(path: Path, *, navigation_only: bool = True) -> Book:
             if usable_toc_targets and href not in usable_toc_targets:
                 continue
             content = zf.read(href)
-            blocks = html_blocks(content, href, include_images=navigation_only)
-            if not blocks and not navigation_only:
+            if navigation_only:
+                blocks = html_blocks(content, href)
+            else:
                 visible_text = html_visible_text(content)
-                if visible_text:
-                    blocks = [
+                blocks = (
+                    [
                         Block(
                             kind="paragraph",
                             text=visible_text,
                             source_locator=SourceLocator("html_document", {"source": href}),
                         )
                     ]
+                    if visible_text
+                    else []
+                )
             if blocks:
                 chapters.extend(_split_spine_item(blocks, href, toc))
 
