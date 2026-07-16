@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from bs4 import BeautifulSoup, NavigableString, Tag
+from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 
 from .models import Block, Book, Chapter, SourceLocator
 from .text import normalize_text
@@ -56,8 +56,12 @@ def _html_soup(content: bytes | str) -> BeautifulSoup:
 def html_visible_text(content: bytes | str) -> str:
     soup = _html_soup(content)
     root = soup.body or soup
-    for element in root.find_all(["img", "script", "style", "noscript"]):
+    for element in root.find_all(["img", "script", "style", "noscript", "template"]):
         element.decompose()
+    for element in root.find_all(attrs={"hidden": True}):
+        element.decompose()
+    for comment in root.find_all(string=lambda value: isinstance(value, Comment)):
+        comment.extract()
 
     def render(node: object) -> str:
         if isinstance(node, NavigableString):

@@ -8,6 +8,7 @@ from bs4 import XMLParsedAsHTMLWarning
 
 from book_loader.cli import main
 from book_loader.epub import load_epub
+from book_loader.html import html_visible_text
 from book_loader.pipeline import convert_epub_to_markdown
 
 
@@ -67,6 +68,25 @@ def test_all_text_mode_does_not_load_image_assets(synthetic_epub) -> None:
     assert book.assets == {}
 
 
+def test_visible_text_omits_comments_templates_and_hidden_elements() -> None:
+    content = """
+    <html><body>
+      before<!-- hidden comment -->
+      <template>template noise</template>
+      <p hidden>hidden text</p>
+      <p>shown</p>
+    </body></html>
+    """
+
+    text = html_visible_text(content)
+
+    assert "before" in text
+    assert "shown" in text
+    assert "hidden comment" not in text
+    assert "template noise" not in text
+    assert "hidden text" not in text
+
+
 def test_all_text_mode_does_not_require_valid_navigation(epub2_factory) -> None:
     epub = epub2_factory(name="malformed-toc.epub", malformed_toc=True)
 
@@ -106,6 +126,8 @@ def test_convert_epub_escapes_markdown_block_markers_in_body(epub2_factory, tmp_
             "<div>1. Ordered-looking text</div>"
             "<div>``` Fence-looking text</div>"
             "<div>&lt;aside&gt;HTML-looking text&lt;/aside&gt;</div>"
+            "<div>Setext Body Heading<br/>=</div>"
+            "<div>Another Setext Heading<br/>==</div>"
         )
     )
     output = tmp_path / "book.md"
@@ -122,6 +144,8 @@ def test_convert_epub_escapes_markdown_block_markers_in_body(epub2_factory, tmp_
     assert "1\\. Ordered-looking text" in content
     assert "\\``` Fence-looking text" in content
     assert "\\<aside>HTML-looking text</aside>" in content
+    assert "Setext Body Heading\n\\=" in content
+    assert "Another Setext Heading\n\\==" in content
 
 
 def test_cli_converts_epub_to_single_markdown(synthetic_epub, tmp_path, capsys) -> None:
